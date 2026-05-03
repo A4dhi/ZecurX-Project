@@ -1,55 +1,53 @@
 import platform
 import psutil
 import socket
+import os
 
 def get_os_info():
-    """Gathers basic OS and hardware information."""
-    info = {
-        "Operating System": platform.system(),
-        "OS Version": platform.release(),
-        "System Architecture": platform.machine(),
+    """Requirement: Operating system information and version"""
+    return {
+        "OS": platform.system(),
+        "OS Release": platform.release(),
+        "Architecture": platform.machine(),
         "Processor": platform.processor(),
-        "CPU Cores": str(psutil.cpu_count(logical=True)),
-        "Total RAM": f"{round(psutil.virtual_memory().total / (1024**3), 2)} GB"
+        "Total RAM (GB)": round(psutil.virtual_memory().total / (1024**3), 2)
     }
-    return info
 
 def get_network_info():
-    """Gathers basic network information."""
+    """Requirement: Network connections and configurations"""
     hostname = socket.gethostname()
-    try:
-
-        ip_address = socket.gethostbyname(hostname)
-    except:
-        ip_address = "Unknown"
-        
-
-    interfaces = list(psutil.net_if_addrs().keys())
-    
-    info = {
-        "Hostname": hostname,
-        "Local IP Address": ip_address,
-        "Active Adapters": ", ".join(interfaces[:3]) # Shows up to 3 adapters
+    return {
+        "Hostname": hostname, 
+        "Local IP": socket.gethostbyname(hostname)
     }
-    return info
+
 def get_running_processes():
-    """Gathers the top 5 memory-consuming processes."""
+    """Requirement: Running processes and services"""
     processes = []
-    # Look through every running process
     for proc in psutil.process_iter(['pid', 'name', 'memory_percent']):
         try:
-            if proc.info['memory_percent'] is not None:
-                processes.append(proc.info)
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            # Skip any system processes that Windows won't let us read
+            processes.append(proc.info)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
-
-    # Sort the list to find the ones using the most memory
-    processes = sorted(processes, key=lambda p: p['memory_percent'], reverse=True)
     
-    # Format the top 5 for our table
-    top_5 = {}
-    for i, p in enumerate(processes[:5]):
-        top_5[f"Process {i+1} ({p['name']})"] = f"PID: {p['pid']} | RAM Usage: {round(p['memory_percent'], 2)}%"
-        
-    return top_5
+    # Sort by memory usage and get top 5
+    processes = sorted(processes, key=lambda p: p['memory_percent'] or 0, reverse=True)[:5]
+    return {p['name']: f"PID: {p['pid']}, Mem: {round(p['memory_percent'] or 0, 2)}%" for p in processes}
+
+def get_user_accounts():
+    """Requirement: User accounts and groups"""
+    users = psutil.users()
+    if not users:
+        return {"Users": "No active GUI users found."}
+    return {f"User {i+1}": u.name for i, u in enumerate(users)}
+
+def get_environment_variables():
+    """Requirement: Environment variables"""
+    safe_vars = {}
+    # Gathers a subset of standard environment variables
+    for key in ['PATH', 'USER', 'USERNAME', 'SHELL', 'OS']:
+        if key in os.environ:
+            val = os.environ[key]
+            # Truncate long paths for readability
+            safe_vars[key] = val[:50] + "..." if len(val) > 50 else val
+    return safe_vars
